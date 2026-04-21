@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión Empresarial Pro</title>
+    <style>
+        :root { 
+            --primary: #2563eb; --accent: #f59e0b; --danger: #ef4444; 
+            --bg: #f1f5f9; --card-bg: #ffffff; --text: #1e293b; 
+        }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 20px; max-width: 1200px; margin: auto; }
+        .card { background: var(--card-bg); padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .input-group { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+        input, select { padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; width: 100%; box-sizing: border-box; }
+        button { cursor: pointer; border: none; border-radius: 8px; font-weight: 600; transition: 0.3s; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-main { padding: 12px; background: var(--primary); color: white; width: 100%; }
+        
+        /* Estilos nuevos para el contador */
+        .badge-count { background: #eff6ff; color: #1e40af; padding: 4px 12px; border-radius: 20px; font-weight: 600; cursor: pointer; border: 1px solid #dbeafe; transition: 0.2s; }
+        .badge-count:hover { background: #dbeafe; transform: scale(1.05); }
+
+        .actions { display: flex; gap: 5px; }
+        .btn-tbl { padding: 6px 10px; font-size: 1rem; color: white; }
+        .btn-edit { background: var(--accent); }
+        .btn-del { background: var(--danger); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: #f8fafc; padding: 12px; text-align: left; font-size: 0.9rem; color: #64748b; }
+        td { padding: 12px; border-bottom: 1px solid #f1f5f9; }
+        tr:hover { background: #f8fafc; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🏢 Sistema de Gestión Empresarial</h1>
+    </div>
+    
+    <div class="grid">
+        <div class="card">
+            <h3>👥 Gestión de Empleados</h3>
+            <div class="input-group">
+                <input type="text" id="busqueda" placeholder="🔍 Buscar empleado..." onkeyup="filtrarEmpleados()" style="padding: 10px; border-radius: 8px; border: 1px solid #ccc;">
+                <input type="text" id="nombreEmp" placeholder="Nombre completo">
+                <input type="text" id="cargoEmp" placeholder="Cargo">
+                <select id="selectDep"><option value="">Cargando departamentos...</option></select>
+                <button class="btn-main" onclick="agregarEmpleado()">+ Registrar Empleado</button>
+            </div>
+            <table>
+                <thead><tr><th>Nombre</th><th>Cargo</th><th>Dpto</th><th>Acciones</th></tr></thead>
+                <tbody id="tablaEmpleados"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>🏢 Gestión de Departamentos</h3>
+            <div class="input-group">
+                <input type="text" id="nombreDep" placeholder="Nombre del nuevo departamento">
+                <button class="btn-main" onclick="agregarDepartamento()">+ Guardar Departamento</button>
+            </div>
+            <table>
+                <thead><tr><th>ID</th><th>Nombre</th><th>Empleados</th><th>Acciones</th></tr></thead>
+                <tbody id="tablaDepartamentos"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="modalDetalle" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center;">
+        <div style="background:white; padding:30px; border-radius:20px; width:90%; max-width:400px; position:relative;">
+            <button onclick="cerrarModal()" style="position:absolute; top:15px; right:15px; border:none; background:none; cursor:pointer; font-size:1.2rem;">✖️</button>
+            <h3 id="tituloModal">Personal</h3>
+            <ul id="listaEmpleadosModal" style="list-style:none; padding:0; max-height:300px; overflow-y:auto;"></ul>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:3000';
+        let todosLosEmpleados = []; // Variable global para usarla en los conteos
+
+        async function init() {
+            // Cargar datos una sola vez para mejorar rendimiento
+            const [resE, resD] = await Promise.all([fetch(`${API}/empleados`), fetch(`${API}/departamentos`)]);
+            todosLosEmpleados = await resE.json();
+            const departamentos = await resD.json();
+            
+            renderizarEmpleados(todosLosEmpleados);
+            renderizarDepartamentos(departamentos);
+        }
+
+        function renderizarEmpleados(datos) {
+            document.getElementById('tablaEmpleados').innerHTML = datos.map(e => `
+                <tr>
+                    <td>${e.nombre}</td><td>${e.cargo}</td>
+                    <td><span style="background:#e0e7ff; padding:4px 8px; border-radius:6px; font-size:0.8rem;">${e.Department ? e.Department.nombre : 'N/A'}</span></td>
+                    <td class="actions">
+                        <button class="btn-tbl btn-edit" onclick="editarEmpleado(${e.id}, '${e.nombre}', '${e.cargo}')">✏️</button>
+                        <button class="btn-tbl btn-del" onclick="eliminarEmpleado(${e.id})">🗑️</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderizarDepartamentos(datos) {
+            const tbody = document.getElementById('tablaDepartamentos');
+            tbody.innerHTML = datos.map(d => {
+                const empleadosEnDepto = todosLosEmpleados.filter(e => e.departmentId == d.id);
+                return `
+                    <tr>
+                        <td>${d.id}</td><td>${d.nombre}</td>
+                        <td><span class="badge-count" onclick="abrirDetalle(${d.id}, '${d.nombre}')">${empleadosEnDepto.length} emp.</span></td>
+                        <td class="actions">
+                            <button class="btn-tbl btn-edit" onclick="editarDepartamento(${d.id}, '${d.nombre}')">✏️</button>
+                            <button class="btn-tbl btn-del" onclick="eliminarDepartamento(${d.id})">🗑️</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Actualizar select
+            const select = document.getElementById('selectDep');
+            select.innerHTML = '<option value="">Seleccione Departamento</option>' + 
+                datos.map(d => `<option value="${d.id}">${d.nombre}</option>`).join('');
+        }
+
+        // --- Lógica del Modal ---
+        function abrirDetalle(idDepto, nombreDepto) {
+            const modal = document.getElementById('modalDetalle');
+            const lista = document.getElementById('listaEmpleadosModal');
+            document.getElementById('tituloModal').innerText = `Personal en: ${nombreDepto}`;
+            
+            const filtrados = todosLosEmpleados.filter(e => e.departmentId == idDepto);
+            lista.innerHTML = filtrados.length > 0 
+                ? filtrados.map(e => `<li style="padding:10px; border-bottom:1px solid #f1f5f9;">👤 ${e.nombre} <br><small style="color:#64748b;">${e.cargo}</small></li>`).join('')
+                : '<li style="padding:10px; color:#94a3b8;">No hay empleados aquí.</li>';
+            
+            modal.style.display = 'flex';
+        }
+
+        function cerrarModal() { document.getElementById('modalDetalle').style.display = 'none'; }
+
+        // --- Funciones CRUD (Mantienen la lógica original) ---
+        async function agregarEmpleado() {
+            const nombre = document.getElementById('nombreEmp').value;
+            const cargo = document.getElementById('cargoEmp').value;
+            const departmentId = document.getElementById('selectDep').value;
+            if(!nombre || !cargo || !departmentId) return alert("Completa todos los campos");
+            await fetch(`${API}/empleados`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ nombre, cargo, departmentId }) });
+            init(); // Recargar todo
+        }
+
+        async function editarEmpleado(id, nomActual, carActual) {
+            const nuevoNombre = prompt("Nuevo nombre:", nomActual);
+            const nuevoCargo = prompt("Nuevo cargo:", carActual);
+            if(nuevoNombre && nuevoCargo) {
+                await fetch(`${API}/empleados/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ nombre: nuevoNombre, cargo: nuevoCargo }) });
+                init();
+            }
+        }
+
+        async function eliminarEmpleado(id) {
+            if(confirm("¿Eliminar este empleado?")) {
+                await fetch(`${API}/empleados/${id}`, { method: 'DELETE' });
+                init();
+            }
+        }
+
+        async function agregarDepartamento() {
+            const nombre = document.getElementById('nombreDep').value;
+            if(!nombre) return alert("Escribe un nombre");
+            await fetch(`${API}/departamentos`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ nombre }) });
+            init();
+        }
+
+        async function editarDepartamento(id, nomActual) {
+            const nuevoNombre = prompt("Nuevo nombre del departamento:", nomActual);
+            if(nuevoNombre) {
+                await fetch(`${API}/departamentos/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ nombre: nuevoNombre }) });
+                init();
+            }
+        }
+
+        async function eliminarDepartamento(id) {
+            if(confirm("¿Seguro? Se eliminará el departamento.")) {
+                await fetch(`${API}/departamentos/${id}`, { method: 'DELETE' });
+                init();
+            }
+        }
+
+        function filtrarEmpleados() {
+            const input = document.getElementById('busqueda').value.toLowerCase();
+            const filas = document.getElementById('tablaEmpleados').getElementsByTagName('tr');
+            for (let i = 0; i < filas.length; i++) {
+                const nombre = filas[i].getElementsByTagName('td')[0].innerText.toLowerCase();
+                filas[i].style.display = nombre.includes(input) ? "" : "none";
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
